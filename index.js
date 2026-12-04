@@ -6,27 +6,42 @@ const { createRemoteJWKSet, jwtVerify } = require("jose");
 
 const app = express();
 
-const allowedOrigins = (process.env.CLIENT_ORIGIN || "")
-  .split(",")
-  .map((o) => o.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
+// const allowedOrigins = [
+//   ...(process.env.CLIENT_ORIGIN || "").split(","),
+//   "https://assignment8-frontend-zeta.vercel.app",
+//   "http://localhost:3000",
+//   "http://localhost:5173",
+// ]
+//   .map((o) => o.trim().replace(/\/+$/, ""))
+//   .filter(Boolean);
 
-const corsOptions = {
-  origin: (origin, callback) => {
-    if (!origin) return callback(null, true);
-    const cleanOrigin = origin.replace(/\/+$/, "");
-    if (allowedOrigins.includes(cleanOrigin)) {
-      return callback(null, true);
-    }
-    return callback(null, false);
-  },
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
-};
+// const corsOptions = {
+//   origin: (origin, callback) => {
+//     if (!origin) return callback(null, true);
+//     const cleanOrigin = origin.trim().replace(/\/+$/, "");
+//     if (allowedOrigins.includes(cleanOrigin)) {
+//       return callback(null, true);
+//     }
+//     return callback(null, false);
+//   },
+//   credentials: true,
+//   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+//   allowedHeaders: ["Content-Type", "Authorization"],
+//   optionsSuccessStatus: 204,
+// };
 
-app.use(cors(corsOptions));
-app.options("*", cors(corsOptions));
+
+app.use(cors({
+  origin:["https://assignment8-frontend-zeta.vercel.app","http://localhost:3000","http://localhost:5173"],
+  credentials:true,
+}));
+app.use((req, res, next) => {
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 app.use(express.json());
 
 const client = new MongoClient(process.env.MONGODB_URI);
@@ -44,7 +59,7 @@ app.use(async (_req, res, next) => {
   try { await init(); next(); } catch (e) { res.status(500).json({ message: "Database connect hoyni" }); }
 });
 
-// ---- JWT (BetterAuth jwt plugin) ----
+
 const JWKS = createRemoteJWKSet(new URL(`${process.env.AUTH_URL}/api/auth/jwks`));
 async function auth(req, res, next) {
   const token = req.headers.authorization?.split(" ")[1];
@@ -59,7 +74,7 @@ async function auth(req, res, next) {
   }
 }
 
-// ---- helpers ----
+
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const TYPES = ["Cleanup", "Plantation", "Donation", "Blood Donation", "Education", "Food Distribution", "Other"];
 function validate(b) {
@@ -79,10 +94,10 @@ const pick = (b) => ({
 });
 const oid = (id) => (ObjectId.isValid(id) ? new ObjectId(id) : null);
 
-// ---- routes ----
+
 app.get("/", (_req, res) => res.json({ ok: true, name: "Social Events API" }));
 
-// Public: upcoming events (?limit=6&type=Cleanup&search=mirpur)
+
 app.get("/events", async (req, res) => {
   const q = { eventDate: { $gte: startOfToday() } };
   if (req.query.type && req.query.type !== "all") q.eventType = req.query.type;
@@ -93,7 +108,7 @@ app.get("/events", async (req, res) => {
   res.json(await cur.toArray());
 });
 
-// Public: single event + participant count
+
 app.get("/events/:id", async (req, res) => {
   const _id = oid(req.params.id);
   if (!_id) return res.status(400).json({ message: "Invalid id" });
@@ -115,7 +130,7 @@ app.get("/my-events", auth, async (req, res) => {
   res.json(await events.find({ creatorEmail: req.user.email }).sort({ eventDate: 1 }).toArray());
 });
 
-// Owner check JWT email diye, body theke na
+
 async function ownEvent(req, res) {
   const _id = oid(req.params.id);
   if (!_id) { res.status(400).json({ message: "Invalid id" }); return null; }
